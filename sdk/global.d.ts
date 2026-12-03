@@ -11,6 +11,7 @@ interface DGMultiplayer {
   watch(code: string): Promise<DGMatchContext>;
   playBot(): Promise<DGMatchContext>;
   connectMatch<T = unknown>(options: {
+    encoding?: "auto" | "json";
     context?: DGMatchContext;
     refreshContext?: () => Promise<DGMatchContext>;
     onContext?: (context: DGMatchContext) => void;

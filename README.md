@@ -74,3 +74,6 @@ Use `await sdk.social.capabilities()` before offering actions. Portal frames can
 Set `multiplayer.spectators` only for games with a public spectator view. Enable the matching game on the Arena host. A watcher receives a read-only context and must never submit player results. Use `match.react('👏')` and `onReaction` for applause. Use `match.signal('ready')` and `onSignal` for short signals. On exit, dispose the match and call `lobby.forgetRoom()`. Use `cancel()` for a room still waiting for players.
 
 Set `multiplayer.maxSeats` to an integer from 2 through 8. Above two, the lobby shows a size selector for quick matches and private rooms. Custom interfaces can call `findMatch(onWait, seats)` or `createRoom(onWait, seats)`. The default is two. Configure the same limit on Arena. Invitations and rematches inherit the room size. Bot matches always use two seats.
+
+The bundled Arena client negotiates WebSocket transport automatically. It offers `arena.protobuf.v1` first and `arena.json.v1` second. Lobby HTTP requests still use JSON. Game code receives the same callbacks and sends ordinary JavaScript payloads in either mode. Native clients can use the matching Arena schema in `sdk/wire/arena.proto`.
+For a legacy JSON-only host, pass `encoding: "json"` to `connectMatch` to skip negotiation.
