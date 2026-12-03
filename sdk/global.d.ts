@@ -23,7 +23,10 @@ interface DGMultiplayer {
     context?: DGMatchContext | DGLocalContext;
     refreshContext?: () => Promise<DGMatchContext>;
     onContext?: (context: DGMatchContext | DGLocalContext) => void;
-    onState: (view: T, message: unknown) => void;
+    onInputSent?: (sequence: number) => void;
+    onAck?: (processedSequence: number) => void;
+    onSavedAck?: (durableSequence: number) => void;
+    onState: (view: T, message: { type: "state"; tick: number; processedAck?: number; ack?: number; view: T }) => void;
     onReaction?: (event: { seat: number; emoji: string }) => void;
     onSignal?: (event: { seat: number; signal: string }) => void;
     onStatus?: (status: string) => void;

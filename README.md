@@ -87,3 +87,12 @@ Pass an optional async `localBot({firstSeat})` factory to `multiplayer.openLobby
 
 ### Lobby connection estimate
 Set `multiplayer.latencyProfile` to `realtime`, `timed` or `turn`. The optional lobby indicator samples HEAD /healthz at the configured match origin. A warm-up precedes a rolling median of up to seven samples. Good/fair limits in milliseconds are 80/160, 200/500 and 500/1200 respectively. Repeated spikes or missing samples lower the rating. This is an HTTP travel-time estimate, including request handling. Opaque responses cannot confirm service health. No match is created. Closing the lobby stops probes.
+
+### Match input acknowledgements
+
+In connectMatch, onAck(sequence) reports simulation processing and
+onSavedAck(sequence) reports durable recovery progress. The corresponding
+state fields are processedAck and optional ack. Local practice has no saved
+cursor. Keep the same connection object during reconnect so Arena can replay
+outstanding inputs. Handle sendInput returning false. Only the terminal
+result is authoritative for awards. See the [Arena wire contract](https://github.com/DickGames/arena/blob/main/docs/wire.md).
