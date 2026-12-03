@@ -1,0 +1,235 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+async function compiled(entry, fake = false) {
+  const { outputFiles } = await build({
+    entryPoints: [new URL('../sdk/' + entry, import.meta.url).pathname],
+    bundle: true,
+    format: 'esm',
+    write: false,
+    plugins: fake
+      ? [
+          {
+            name: 'test-adapter',
+            setup(builder) {
+              builder.onResolve({ filter: /^@dg\/adapter$/ }, () => ({
+                path: 'adapter',
+                namespace: 'fixture',
+              }));
+              builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
+                contents:
+                  'export const makeAdapter=()=>globalThis.fixtureAdapter;',
+              }));
+            },
+          },
+        ]
+      : [],
+  });
+  return import(
+    'data:text/javascript;base64,' +
+      Buffer.from(outputFiles[0].contents).toString('base64')
+  );
+}
+const config = {
+  target: 'portal',
+  slug: 'plane',
+  build: '1',
+  rulesVersion: '1',
+  score: [
+    { field: 'letters', order: 'desc' },
+    { field: 'metres', order: 'desc' },
+  ],
+};
+function browser() {
+  globalThis.window = new EventTarget();
+  globalThis.parent = window;
+  globalThis.document = new EventTarget();
+  globalThis.location = new URL('https://example.test');
+  globalThis.localStorage = globalThis.sessionStorage = {
+    getItem() {
+      throw Error('private');
+    },
+    setItem() {
+      throw Error('private');
+    },
+  };
+}
+test('active time, one result, offline local best, assists and interrupted replay', async () => {
+  browser();
+  const events = [],
+    active = [],
+    saves = [];
+  globalThis.fixtureAdapter = {
+    async init() {},
+    event: (e) => events.push(e),
+    active: (v) => active.push(v),
+    load: async () => null,
+    save: async (s) => {
+      saves.push(s);
+    },
+  };
+  const { createSDK } = await compiled('create.ts', true);
+  const sdk = createSDK(config);
+  sdk.ready();
+  sdk.ready();
+  sdk.startRun();
+  sdk.pause('help');
+  sdk.pause('hidden');
+  sdk.resume('help');
+  sdk.resume('hidden');
+  assert.equal(sdk.finish({ letters: 1, metres: 100 }, 'roof'), true);
+  assert.equal(sdk.finish({ letters: 7, metres: 0 }, 'roof'), false);
+  sdk.startRun();
+  sdk.setAssisted();
+  sdk.finish({ letters: 50, metres: 0 }, 'roof');
+  sdk.startRun();
+  sdk.abandon('restart');
+  sdk.abandon('exit');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sdk.best, { letters: 1, metres: 100 });
+  assert.deepEqual(active, [
+    true,
+    false,
+    true,
+    false,
+    true,
+    false,
+    true,
+    false,
+  ]);
+  assert.equal(events.filter((e) => e.kind === 'game_opened').length, 1);
+  assert.equal(events.filter((e) => e.kind === 'game_ready').length, 1);
+  assert.deepEqual(
+    events.filter((e) => e.kind === 'run_ended').map((e) => [e.reason, e.mode]),
+    [
+      ['roof', 'default'],
+      ['roof', 'training'],
+      ['restart', 'default'],
+    ],
+  );
+  assert.ok(saves.length);
+  sdk.dispose();
+});
+test('compound and ascending records and deterministic fixed step stop', async () => {
+  const { better, stepper } = await compiled('protocol.ts');
+  assert.ok(
+    better(
+      { letters: 2, metres: 0 },
+      { letters: 1, metres: 500 },
+      config.score,
+    ),
+  );
+  assert.ok(
+    !better(
+      { letters: 1, metres: 500 },
+      { letters: 1, metres: 500 },
+      config.score,
+    ),
+  );
+  assert.ok(!better({ letters: 1 }, null, config.score));
+  assert.ok(
+    better({ moves: 8 }, { moves: 9 }, [{ field: 'moves', order: 'asc' }]),
+  );
+  const sim = stepper(1 / 60, 0.1);
+  let n = 0;
+  sim.advance(0.5, () => {
+    n++;
+  });
+  assert.equal(n, 6);
+  sim.reset();
+  sim.advance(0.1, () => {
+    n++;
+    return false;
+  });
+  assert.equal(n, 7);
+});
+test('reward only on vendor confirmation; duplicate callbacks do not grant twice', async () => {
+  browser();
+  let callbacks;
+  window.YaGames = {
+    init: async () => ({
+      adv: {
+        showRewardedVideo: (v) => {
+          callbacks = v.callbacks;
+        },
+      },
+    }),
+  };
+  const { makeAdapter } = await compiled('adapters/yandex.ts');
+  const adapter = makeAdapter(config);
+  await adapter.init({ pause() {}, mute() {} });
+  const cancelled = adapter.ad(true);
+  callbacks.onClose();
+  callbacks.onRewarded();
+  assert.equal(await cancelled, false);
+  const rewarded = adapter.ad(true);
+  callbacks.onRewarded();
+  callbacks.onRewarded();
+  callbacks.onClose();
+  callbacks.onError();
+  assert.equal(await rewarded, true);
+});
+test('CrazyGames Basic Launch sends gameplay lifecycle while ads and ranking are unavailable', async () => {
+  browser();
+  const calls = [];
+  window.CrazyGames = {
+    SDK: {
+      init: async () => {},
+      game: {
+        loadingStart: () => calls.push('loading'),
+        loadingStop: () => calls.push('ready'),
+        gameplayStart: () => calls.push('start'),
+        gameplayStop: () => calls.push('stop'),
+      },
+    },
+  };
+  const { makeAdapter } = await compiled('adapters/crazygames.ts');
+  const adapter = makeAdapter({ ...config, enableAds: false });
+  await adapter.init({ mute() {}, pause() {} });
+  adapter.event({ kind: 'game_ready' });
+  adapter.active(true);
+  adapter.active(false);
+  assert.deepEqual(calls, ['loading', 'ready', 'start', 'stop']);
+  assert.equal(adapter.canReward(), false);
+  assert.equal(await adapter.ad(true), false);
+  await adapter.rank(99);
+});
+
+test('a pending cloud read preserves a better cloud record and prevents a lower rank submission', async () => {
+  browser();
+  const ranks = [],
+    writes = [];
+  let read;
+  const remote = new Promise((resolve) => {
+    read = resolve;
+  });
+  globalThis.fixtureAdapter = {
+    async init() {},
+    event() {},
+    active() {},
+    load: () => remote,
+    save: async (score) => {
+      writes.push(score);
+    },
+    rank: async (score) => {
+      ranks.push(score);
+    },
+  };
+  const { createSDK } = await compiled('create.ts', true);
+  const sdk = createSDK({ ...config, leaderboard: 'letters' });
+  sdk.importBest({ letters: 1, metres: 100 });
+  sdk.startRun();
+  sdk.finish({ letters: 2, metres: 50 }, 'roof');
+  read({ letters: 5, metres: 8 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(sdk.best, { letters: 5, metres: 8 });
+  assert.deepEqual(writes, []);
+  assert.deepEqual(ranks, []);
+  sdk.startRun();
+  sdk.finish({ letters: 6, metres: 0 }, 'roof');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(writes, [{ letters: 6, metres: 0 }]);
+  assert.deepEqual(ranks, [6]);
+  sdk.dispose();
+});

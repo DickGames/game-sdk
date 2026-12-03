@@ -1,0 +1,46 @@
+# Dick Games Game SDK
+
+Build a browser mini-game with Canvas, Phaser or React. The CLI packages it for Dick Games, Yandex Games, Playgama and CrazyGames. Local development requires Node.js 24 or newer. No platform account or private checkout is required.
+
+## First game
+
+Install this repository in a new directory.
+
+```sh
+npm install github:DickGames/game-sdk
+npx dg init
+npx dg new fireflies --template canvas
+npx dg dev fireflies
+```
+
+Open the printed address. Edit the files under `games/fireflies`, including the scoring rules in `game.json`. Stop the preview with Ctrl+C and run `npx dg build fireflies`. Find the exports under `out/`. Use `--target portal` for a single build.
+
+To import an existing project, run `npx dg add ./my-game`. Install that project's dependencies first. Commit your workspace manifest and game sources in your own repository.
+
+## Runtime
+
+HTML games receive `window.DickGames`. React games receive an `sdk` prop. Call these methods at the corresponding points in the game lifecycle.
+
+```js
+sdk.ready()
+sdk.startRun()
+sdk.pause('menu')
+sdk.resume('menu')
+sdk.finish({ score: 42 }, 'completed')
+```
+
+Match the score fields to your manifest. Call `abandon` on early exit. Subscribe to platform pause and mute changes. Check reward availability before displaying a reward action. See the [complete runtime types](sdk/global.d.ts), [templates](templates) and [CLI guide in Russian](cli/README.md). Verify ads and leaderboards in each publisher's environment.
+
+## Portal integration
+
+The CLI reads `workspace.json` in the working directory or the path in `DG_WORKSPACE`. Paths inside the manifest are relative to that file.
+
+```json
+{"portal":"apps/portal","games":["games/fireflies"]}
+```
+
+Only portal maintainers need `dg sync portal`. It replaces generated catalog and component directories and updates game bundles in the configured portal. Keep hand-written files outside generated directories.
+
+## Development
+
+Run `npm ci` and `npm run check`. Set `DG_BROWSER_TEST=1` to exercise the templates in installed Chrome. Run `npm pack` to create a local installer. The SDK is MIT licensed. Third-party platform SDKs have their own terms.

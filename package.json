@@ -1,0 +1,41 @@
+{
+  "name": "@dickgames/game-sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dg": "node cli/dg.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "tsc -p sdk && npm test"
+  },
+  "dependencies": {
+    "@playgama/bridge": "2.4.4",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.3",
+    "phaser": "4.2.1",
+    "proper-lockfile": "^4.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "7.3.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "playwright-core": "^1.56.1",
+    "typescript": "5.9.3"
+  },
+  "bin": {
+    "dg": "cli/dg.mjs"
+  },
+  "files": [
+    "cli",
+    "templates",
+    "sdk"
+  ],
+  "types": "sdk/global.d.ts",
+  "description": "Build browser games for Dick Games, Yandex Games, Playgama and CrazyGames",
+  "repository": "github:DickGames/game-sdk",
+  "license": "MIT"
+}

@@ -1,0 +1,488 @@
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
+import { build as bundle } from "esbuild";
+import { build as viteBuild } from "vite";
+import { zipSync } from "fflate";
+import {
+  exists,
+  catalog,
+  json,
+  platform,
+  rules,
+  runtimeConfig,
+  targets,
+  writeAtomic,
+} from "./workspace.mjs";
+
+const require = createRequire(import.meta.url);
+const browser = {
+  bundle: true,
+  platform: "browser",
+  target: "es2020",
+  jsx: "automatic",
+  minify: true,
+  logLevel: "warning",
+  legalComments: "eof",
+  nodePaths: [resolve(platform, "node_modules")],
+  define: { "process.env.NODE_ENV": '"production"' },
+};
+const loaders = {
+  ".woff": "file",
+  ".woff2": "file",
+  ".png": "file",
+  ".webp": "file",
+  ".svg": "file",
+  ".jpg": "file",
+  ".jpeg": "file",
+  ".gif": "file",
+  ".mp3": "file",
+};
+const exclude = new Set([
+  "node_modules",
+  "out",
+  ".dg-work",
+  "tests",
+  "game.json",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "workspace.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+]);
+const sdkBundles = new Map();
+
+export function clearSDKCache() {
+  sdkBundles.clear();
+}
+
+async function sdkFile(target, native = false) {
+  const key = target + ":" + native;
+  if (!sdkBundles.has(key)) {
+    sdkBundles.set(
+      key,
+      bundle({
+        ...browser,
+        entryPoints: [
+          resolve(platform, "sdk", native ? "create.ts" : "bootstrap.ts"),
+        ],
+        alias: {
+          "@dg/adapter": resolve(platform, "sdk/adapters", target + ".ts"),
+        },
+        format: native ? "esm" : "iife",
+        write: false,
+      }).then((result) => result.outputFiles[0].contents),
+    );
+  }
+  return sdkBundles.get(key);
+}
+
+async function staticFiles(game, dest) {
+  await cp(game.src, dest, {
+    recursive: true,
+    filter: (path) => {
+      const name = path.split(sep).at(-1);
+      return (
+        !relative(game.src, path) ||
+        (!name.startsWith(".") && !name.endsWith(".d.ts") && !exclude.has(name))
+      );
+    },
+  });
+}
+
+const shellCSS = `
+html,body,#dg-game {width:100%;height:100%;margin:0}
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid #c3482a;outline-offset:4px}
+.table-actions button{display:inline-flex;gap:.5em;align-items:center;border:0;background:#edece6;color:#222423}
+.table-actions button[data-variant=ghost]{background:transparent}
+`;
+
+function htmlText(text) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+async function reactFiles(game, dest, native) {
+  const imported = game.source.export ?? "default";
+  if (!/^[$A-Za-z_][$\w]*$/.test(imported))
+    throw new Error("Invalid component export: " + imported);
+  const source =
+    "export {" +
+    imported +
+    " as default} from " +
+    JSON.stringify(game.entry) +
+    ";\n" +
+    (game.source.styles ?? [])
+      .map((s) => "import " + JSON.stringify(resolve(game.src, s)) + ";")
+      .join("\n");
+  const config = {
+    ...browser,
+    format: "esm",
+    loader: loaders,
+    assetNames: "assets/[name]-[hash]",
+    external: ["react", "react-dom", "react/*", "react-dom/*"],
+    absWorkingDir: game.src,
+    stdin: {
+      contents: source,
+      resolveDir: game.src,
+      loader: "tsx",
+      sourcefile: "component.tsx",
+    },
+    outfile: join(native, "component.js"),
+  };
+  const tsconfig = join(game.src, "tsconfig.json");
+  if (await exists(tsconfig)) config.tsconfig = tsconfig;
+  await bundle(config);
+  await bundle({
+    ...browser,
+    format: "esm",
+    stdin: {
+      contents:
+        'import {createRoot} from "react-dom/client"; import {createElement} from "react"; import Component from ' +
+        JSON.stringify(join(native, "component.js")) +
+        '; createRoot(document.getElementById("dg-game")).render(createElement(Component,{sdk:window.DickGames}));',
+      resolveDir: platform,
+      loader: "js",
+    },
+    outfile: join(dest, "game.js"),
+  });
+  await cp(native, dest, {
+    recursive: true,
+    filter: (p) => !p.endsWith("component.js"),
+  });
+  // Native components render under the portal's route. Imported media there use
+  // the game's public directory, while standalone bundles retain relative URLs.
+  if (await exists(join(native, "assets")))
+    await bundle({ ...config, publicPath: "/games/" + game.slug + "/" });
+  const css = (await exists(join(dest, "component.css")))
+    ? '<link rel="stylesheet" href="./component.css">'
+    : "";
+  await writeFile(
+    join(dest, "index.html"),
+    '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>' +
+      htmlText(game.title) +
+      "</title><style>" +
+      shellCSS +
+      "</style>" +
+      css +
+      '</head><body><div id="dg-game"></div><script type="module" src="./game.js"></script></body></html>',
+  );
+}
+
+async function compile(game, base, native) {
+  if (game.source.types) {
+    const path = resolve(game.folder, game.source.types);
+    if (!path.startsWith(game.folder + sep) || !path.endsWith(".d.ts"))
+      throw new Error(
+        game.slug + ": source.types must be a declaration inside the project",
+      );
+    const types = await readFile(resolve(platform, "sdk/global.d.ts"), "utf8");
+    if (!(await exists(path)) || (await readFile(path, "utf8")) !== types)
+      await writeAtomic(path, types);
+  }
+  await mkdir(base, { recursive: true });
+  if (game.source.kind === "react") {
+    await mkdir(native, { recursive: true });
+    await reactFiles(game, base, native);
+  } else if (game.source.kind === "static") {
+    await staticFiles(game, base);
+  } else {
+    const aliases = {};
+    // A scaffold can run from any workspace. Existing projects keep their own dependencies.
+    try {
+      createRequire(join(game.src, "package.json")).resolve("phaser");
+    } catch {
+      aliases.phaser = require.resolve("phaser");
+    }
+    await viteBuild({
+      root: game.src,
+      base: "./",
+      resolve: { alias: aliases },
+      logLevel: "warn",
+      build: {
+        outDir: base,
+        emptyOutDir: true,
+        sourcemap: false,
+        rollupOptions: { input: game.entry },
+      },
+    });
+  }
+  if (!(await exists(join(base, "index.html"))))
+    throw new Error(
+      game.slug + ": the build must produce index.html in its root",
+    );
+  for (const path of game.licenses ?? []) {
+    await cp(
+      resolve(game.src, path),
+      join(base, "licenses", path.split("/").at(-1)),
+      { recursive: true },
+    );
+  }
+}
+
+async function archives(dir) {
+  const result = {};
+  async function walk(root) {
+    for (const item of (await readdir(root, { withFileTypes: true })).sort(
+      (a, b) => a.name.localeCompare(b.name, "en"),
+    )) {
+      const path = join(root, item.name);
+      if (item.isDirectory()) await walk(path);
+      else if (item.isFile())
+        result[relative(dir, path).split(sep).join("/")] = new Uint8Array(
+          await readFile(path),
+        );
+      else throw new Error("Unsupported archive member: " + item.name);
+    }
+  }
+  await walk(dir);
+  return zipSync(result, { level: 6, mtime: new Date(2000, 0, 1) });
+}
+
+async function pack(game, base, dest, target) {
+  await cp(base, dest, { recursive: true });
+  const config = runtimeConfig(game, target);
+  const sdkDir = join(dest, "dg-sdk");
+  if (await exists(sdkDir))
+    throw new Error("dg-sdk/ is reserved for the platform adapter");
+  await mkdir(sdkDir);
+  const boot = ['<script src="./dg-sdk/config.js"></script>'];
+  if (target === "yandex") boot.push('<script src="/sdk.js"></script>');
+  if (target === "crazygames")
+    boot.push(
+      '<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>',
+    );
+  if (target === "playgama") {
+    const bridge = dirname(
+      require.resolve("@playgama/bridge/dist/playgama-bridge.js"),
+    );
+    await cp(
+      join(bridge, "playgama-bridge.js"),
+      join(sdkDir, "playgama-bridge.js"),
+    );
+    await cp(
+      resolve(bridge, "../LICENSE"),
+      join(sdkDir, "PLAYGAMA-LICENSE.txt"),
+    );
+    const bridgeConfig = {
+      ...(config.leaderboard
+        ? { leaderboards: [{ id: config.leaderboard }] }
+        : {}),
+      ...game.playgama,
+    };
+    await writeFile(
+      join(dest, "playgama-bridge-config.json"),
+      json(bridgeConfig),
+    );
+    boot.push('<script src="./dg-sdk/playgama-bridge.js"></script>');
+  }
+  boot.push('<script src="./dg-sdk/runtime.js"></script>');
+  let configScript = "window.DG_CONFIG = " + JSON.stringify(config) + ";\n";
+  if (
+    target === "yandex" &&
+    Number.isSafeInteger(config.metricaId) &&
+    config.metricaId > 0
+  ) {
+    configScript +=
+      "window.ym=window.ym||function(){(ym.a=ym.a||[]).push(arguments)};ym.l=Date.now();\n" +
+      'const dgCounter=document.createElement("script");dgCounter.async=true;dgCounter.src="https://mc.yandex.ru/metrika/tag.js";document.head.append(dgCounter);\n' +
+      "ym(" +
+      config.metricaId +
+      ',"init",{clickmap:false,trackLinks:false,webvisor:false});\n';
+  }
+  await writeFile(join(sdkDir, "config.js"), configScript);
+  await writeFile(join(sdkDir, "runtime.js"), await sdkFile(target));
+  const index = join(dest, "index.html");
+  const html = await readFile(index, "utf8");
+  const tags = boot.join("\n");
+  const withHead = /<head(?:\s[^>]*)?>/i;
+  const withHTML = /<html(?:\s[^>]*)?>/i;
+  const prepared = withHead.test(html)
+    ? html.replace(withHead, (m) => m + "\n" + tags + "\n")
+    : withHTML.test(html)
+      ? html.replace(withHTML, (m) => m + "<head>" + tags + "</head>")
+      : html.replace(
+          /^(\s*<!doctype[^>]*>)?/i,
+          (m) => m + "<head>" + tags + "</head>",
+        );
+  await writeFile(index, prepared);
+}
+
+export async function swapAll(entries, backupRoot) {
+  const installed = [],
+    saved = [];
+  try {
+    for (const [src, to] of entries) {
+      await mkdir(dirname(to), { recursive: true });
+      if (await exists(to)) {
+        const backup = join(backupRoot, "backup-" + saved.length);
+        await rename(to, backup);
+        saved.push([backup, to]);
+      }
+      await rename(src, to);
+      installed.push(to);
+    }
+  } catch (error) {
+    for (const path of installed.reverse())
+      await rm(path, { recursive: true, force: true });
+    for (const [backup, to] of saved.reverse()) await rename(backup, to);
+    throw error;
+  }
+}
+
+export async function buildGames(ws, games, selected, requested) {
+  const targetList = requested === "all" ? targets : [requested];
+  if (targetList.some((t) => !targets.includes(t)))
+    throw new Error("Choose portal, yandex, playgama, crazygames or all.");
+  await mkdir(ws.out, { recursive: true });
+  const staging = await mkdtemp(join(ws.out, ".build-"));
+  try {
+    const entries = [];
+    for (const game of selected) {
+      const dir = join(staging, game.slug),
+        base = join(dir, "base"),
+        native = join(dir, "native");
+      await compile(game, base, native);
+      for (const target of targetList) {
+        try {
+          const dest = join(dir, target);
+          await pack(game, base, dest, target);
+          entries.push([dest, join(ws.out, game.slug, target)]);
+          if (target === "portal" && game.source.kind === "react")
+            entries.push([native, join(ws.out, game.slug, "native")]);
+          if (target !== "portal") {
+            const name = game.slug + "-" + target + ".zip";
+            await writeFile(join(dir, name), await archives(dest));
+            entries.push([join(dir, name), join(ws.out, game.slug, name)]);
+          }
+        } catch (e) {
+          throw new Error(game.slug + " / " + target + ": " + e.message, {
+            cause: e,
+          });
+        }
+      }
+    }
+    await writeFile(join(staging, "catalog.json"), json(catalog(games)));
+    entries.push([join(staging, "catalog.json"), join(ws.out, "catalog.json")]);
+    await writeFile(join(staging, "rules.json"), json(rules(games)));
+    entries.push([join(staging, "rules.json"), join(ws.out, "rules.json")]);
+    await swapAll(entries, staging);
+    console.log(
+      "Built " +
+        selected.map((g) => g.slug).join(", ") +
+        " → " +
+        targetList.join(", "),
+    );
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
+export async function syncPortal(ws, games) {
+  await buildGames(ws, games, games, "portal");
+  const tmp = await mkdtemp(join(ws.portal, ".dg-sync-"));
+  try {
+    const lib = join(tmp, "lib"),
+      components = join(tmp, "components");
+    await mkdir(lib);
+    await mkdir(components);
+    const entries = [],
+      catalog = [],
+      imports = [],
+      registry = [];
+    for (const game of games) {
+      const folder = join(ws.out, game.slug);
+      const { slug, title, genre, description, controls } = game;
+      const item = {
+        slug,
+        title,
+        genre,
+        tag: game.tag ?? genre,
+        type: game.type ?? genre,
+        description,
+        controls,
+        sdk: runtimeConfig(game, "portal"),
+      };
+      const dest = join(tmp, "public", slug);
+      if (game.source.kind === "react") {
+        const native = join(components, slug);
+        await cp(join(folder, "native"), native, { recursive: true });
+        if (await exists(join(native, "assets"))) {
+          await mkdir(dest, { recursive: true });
+          await cp(join(native, "assets"), join(dest, "assets"), {
+            recursive: true,
+          });
+        }
+        await writeFile(
+          join(native, "component.d.ts"),
+          'import type {ComponentType} from "react";\ndeclare const Game:ComponentType<{sdk?:DickGamesSDK}>;\nexport default Game;\n',
+        );
+        // Next compiles a literal import per component, including games created outside its project.
+        const local = "game" + imports.length;
+        imports.push(
+          "import " + local + ' from "./' + slug + '/component.js";',
+        );
+        if (await exists(join(native, "component.css")))
+          imports.push('import "./' + slug + '/component.css";');
+        registry.push(JSON.stringify(slug) + ":" + local);
+      } else {
+        await cp(join(folder, "portal"), dest, { recursive: true });
+        const query = new URLSearchParams(game.portalQuery);
+        query.set("portal", "1");
+        item.frameSrc = "/games/" + slug + "/index.html?" + query;
+      }
+      if (game.cover) {
+        const ext = game.cover.split(".").at(-1);
+        if (!["webp", "png", "jpg", "jpeg", "svg", "avif"].includes(ext))
+          throw new Error(slug + ": invalid cover format");
+        await mkdir(dest, { recursive: true });
+        await cp(
+          resolve(game.folder, game.cover),
+          join(dest, "dg-cover." + ext),
+        );
+        item.cover = "/games/" + slug + "/dg-cover." + ext;
+      }
+      if (await exists(dest))
+        entries.push([dest, join(ws.portal, "public/games", slug)]);
+      catalog.push(item);
+    }
+    await writeFile(
+      join(components, "games.tsx"),
+      "'use client';\nimport type {ComponentType} from 'react';\n" +
+        imports.join("\n") +
+        "\nexport const nativeGames:Record<string,ComponentType<{sdk?:DickGamesSDK}>>={" +
+        registry.join(",") +
+        "};\n",
+    );
+    await writeFile(join(lib, "catalog.json"), json(catalog));
+    await writeFile(join(lib, "portal-sdk.js"), await sdkFile("portal", true));
+    await writeFile(
+      join(lib, "portal-sdk.d.ts"),
+      "export function createSDK(config:DGConfig):DickGamesSDK;\nexport function bindPortalFrame(frame:HTMLIFrameElement,config:DGConfig):()=>void;\n",
+    );
+    await cp(resolve(platform, "sdk/global.d.ts"), join(lib, "dg-sdk.d.ts"));
+    entries.push(
+      [lib, join(ws.portal, "lib/generated")],
+      [components, join(ws.portal, "components/generated")],
+    );
+    await swapAll(entries, tmp);
+    console.log("Synced " + catalog.length + " games to " + ws.portal);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}

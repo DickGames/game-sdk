@@ -1,0 +1,7 @@
+node_modules/
+out/
+.dg-work/
+/workspace.json
+/games/
+*.tgz
+.DS_Store

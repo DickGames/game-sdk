@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Огни</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #12231f;
+        color: #fff;
+        font: 18px system-ui;
+      }
+      main {
+        height: 100%;
+        display: grid;
+        place-content: center;
+        text-align: center;
+      }
+      button {
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        color: inherit;
+      }
+      canvas {
+        width: 160px;
+        height: 160px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Соберите три огня</h1>
+      <button aria-label="Зажечь огонь">
+        <canvas width="160" height="160"></canvas>
+      </button>
+      <p aria-live="polite"></p>
+    </main>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

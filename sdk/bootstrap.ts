@@ -1,0 +1,9 @@
+import { createSDK } from './create';
+if (window.DG_CONFIG) {
+  // Only the HTML arcade bootloader delegates to its immediate Player.
+  // The Player itself may also run inside a club iframe.
+  const child = window.DG_CONFIG.target === 'portal' && parent !== window &&
+    new URLSearchParams(location.search).has('portal');
+  window.DickGames = createSDK(window.DG_CONFIG, child);
+  window.dispatchEvent(new Event('dg:sdk'));
+}
