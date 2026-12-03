@@ -32,8 +32,8 @@ interface DGMultiplayer {
     rematch?: boolean;
     title?: string;
   }): Promise<DGMatchContext>;
-  findMatch(wait?: (code: string) => void): Promise<DGMatchContext>;
-  createRoom(wait?: (code: string) => void): Promise<DGMatchContext>;
+  findMatch(wait?: (code: string) => void, seats?: number): Promise<DGMatchContext>;
+  createRoom(wait?: (code: string) => void, seats?: number): Promise<DGMatchContext>;
   join(code: string, wait?: (code: string) => void): Promise<DGMatchContext>;
   rematch(wait?: (code: string) => void): Promise<DGMatchContext>;
   refreshContext(): Promise<DGMatchContext>;
@@ -58,6 +58,7 @@ interface DGConfig {
   multiplayer?: {
     hosting: string;
     bots?: boolean;
+    maxSeats?: number;
     spectators?: boolean;
     origin?: string;
     inviteBase?: string;

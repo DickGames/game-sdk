@@ -211,7 +211,7 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
   window.addEventListener('storage', recheckBest);
   visibility();
   const social=createSocial({parentOrigin:innerPortalFrame?location.origin:undefined});
-  const multiplayer=createMultiplayer({game:config.slug,spectators:config.multiplayer?.spectators,bots:config.multiplayer?.bots,origin:config.multiplayer?.origin,inviteBase:config.multiplayer?.inviteBase,social});
+  const multiplayer=createMultiplayer({game:config.slug,maxSeats:config.multiplayer?.maxSeats,spectators:config.multiplayer?.spectators,bots:config.multiplayer?.bots,origin:config.multiplayer?.origin,inviteBase:config.multiplayer?.inviteBase,social});
   const sdk: DickGamesSDK = {
     social,multiplayer,
     get target() {

@@ -73,12 +73,20 @@ export function createMultiplayer({
   origin,
   inviteBase,
   social,
+  maxSeats = 2,
   bots = false,
   spectators = false,
   request,
   pollMs = 900,
   fetchImpl = globalThis.fetch,
 }) {
+  if (!Number.isInteger(maxSeats) || maxSeats < 2 || maxSeats > 8)
+    throw new RangeError('maxSeats must be an integer from 2 to 8');
+  function size(seats = 2) {
+    if (!Number.isInteger(seats) || seats < 2 || seats > maxSeats)
+      throw new RangeError('Invalid room size');
+    return maxSeats > 2 ? { seats } : {};
+  }
   let room,
     generation = 0,
     dialog,
@@ -200,11 +208,17 @@ export function createMultiplayer({
             });
         return b;
       }
-      const quick = button('Найти соперника', () => start('quick'));
+      const label = add('label', 'Число игроков для поиска и новой комнаты');
+      const seats = control(document.createElement('select'));
+      seats.setAttribute('aria-label', 'Число игроков');
+      for (let count = 2; count <= maxSeats; count++)
+        seats.add(new Option(String(count), String(count)));
+      label.append(seats);
+      const quick = button('Найти соперника', () => start('quick', size(Number(seats.value))));
       quick.style.background = '#f6cb78';
       quick.style.color = '#15241f';
       const bot = button('Играть с компьютером', () => start('bot'));
-      const create = button('Создать комнату', () => start('create'));
+      const create = button('Создать комнату', () => start('create', size(Number(seats.value))));
       const input = control(add('input', ''));
       input.placeholder = 'Код комнаты';
       input.setAttribute('aria-label', 'Код комнаты');
@@ -248,6 +262,7 @@ export function createMultiplayer({
         .catch(() => {});
       function mode(waiting) {
         for (const el of [quick, create, input, join]) el.hidden = waiting;
+        label.hidden = waiting || maxSeats === 2;
         bot.hidden = waiting || !bots;
         watch.hidden = waiting || !spectators;
         resume.hidden = waiting || !room;
@@ -260,7 +275,7 @@ export function createMultiplayer({
         status.textContent = 'Подключаемся…';
         try {
           const context = await run(action, fields, (c) => {
-            status.textContent = 'Ждём соперника. Код комнаты — ' + c;
+            status.textContent = (maxSeats > 2 ? 'Ждём игроков.' : 'Ждём соперника.') + ' Код комнаты — ' + c;
             share.hidden = false;
             invite.hidden = !canInvite;
           });
@@ -301,8 +316,8 @@ export function createMultiplayer({
     shareInvite,
     cancel,
     dispose,
-    findMatch: (onWait) => run('quick', {}, onWait),
-    createRoom: (onWait) => run('create', {}, onWait),
+    findMatch: async (onWait, seats) => run('quick', size(seats), onWait),
+    createRoom: async (onWait, seats) => run('create', size(seats), onWait),
     join: (code, onWait) => run('join', { code }, onWait),
     rematch: (onWait) => run('rematch', room, onWait),
     refreshContext: async () => {

@@ -71,3 +71,25 @@ test('external runtime receives public lobby configuration only', () => {
   assert.equal(c.multiplayer.bots, true);
   assert.equal(c.multiplayer.component, undefined);
 });
+test('quiz size applies only to matchmaking and new rooms', async () => {
+  const seen = [];
+  const { multiplayer } = runtimeConfig({slug:'quiz', multiplayer:{maxSeats:8}}, 'portal');
+  assert.equal(multiplayer.maxSeats, 8);
+  const mp = createMultiplayer({
+    game: 'quiz', ...multiplayer,
+    request: async body => {
+      seen.push(body);
+      return { status:'matched', code:'ROOM', member:'member', context };
+    },
+  });
+  await mp.createRoom(undefined, 8);
+  await mp.findMatch(undefined, 4);
+  await mp.findMatch();
+  await mp.playBot();
+  await mp.join('ROOM');
+  await mp.rematch();
+  assert.deepEqual(seen.map(x => x.seats), [8, 4, 2, undefined, undefined, undefined]);
+  for (const count of [1, 9, 2.5, '3'])
+    await assert.rejects(mp.createRoom(undefined, count), RangeError);
+  assert.equal(seen.length, 6);
+});
