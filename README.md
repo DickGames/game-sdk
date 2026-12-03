@@ -95,4 +95,4 @@ onSavedAck(sequence) reports durable recovery progress. The corresponding
 state fields are processedAck and optional ack. Local practice has no saved
 cursor. Keep the same connection object during reconnect so Arena can replay
 outstanding inputs. Handle sendInput returning false. Only the terminal
-result is authoritative for awards. See the [Arena wire contract](https://github.com/DickGames/arena/blob/main/docs/wire.md).
+result is authoritative for awards. See the [Arena wire contract](https://github.com/DickGames/multiplayer-sdk/blob/main/docs/wire.md).
