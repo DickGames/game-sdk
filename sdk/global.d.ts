@@ -7,15 +7,22 @@ interface DGMatchContext {
   ticket: string;
   wsUrl: string;
 }
+interface DGLocalContext {
+  local: true;
+  matchId: string;
+  role: number;
+  spectator: false;
+  connect(options: Parameters<DGMultiplayer["connectMatch"]>[0]): ReturnType<DGMultiplayer["connectMatch"]>;
+}
 interface DGMultiplayer {
   forgetRoom(): void;
   watch(code: string): Promise<DGMatchContext>;
   playBot(firstSeat?: 0 | 1): Promise<DGMatchContext>;
   connectMatch<T = unknown>(options: {
     encoding?: "auto" | "json";
-    context?: DGMatchContext;
+    context?: DGMatchContext | DGLocalContext;
     refreshContext?: () => Promise<DGMatchContext>;
-    onContext?: (context: DGMatchContext) => void;
+    onContext?: (context: DGMatchContext | DGLocalContext) => void;
     onState: (view: T, message: unknown) => void;
     onReaction?: (event: { seat: number; emoji: string }) => void;
     onSignal?: (event: { seat: number; signal: string }) => void;
@@ -29,6 +36,12 @@ interface DGMultiplayer {
     returnToClub(): void;
     dispose(): void;
   };
+  openLobby(options: {
+    localBot: (fields: {firstSeat?: 0 | 1}) => Promise<DGLocalContext>;
+    code?: string;
+    rematch?: boolean;
+    title?: string;
+  }): Promise<DGMatchContext | DGLocalContext>;
   openLobby(options?: {
     code?: string;
     rematch?: boolean;

@@ -186,7 +186,8 @@ export function createMultiplayer({
     rejectDialog?.(new DOMException('Disposed', 'AbortError'));
     close();
   }
-  function openLobby({ code, rematch = false, title = 'Сетевая игра' } = {}) {
+  let previousLocal;
+  function openLobby({ code, localBot, rematch = false, title = 'Сетевая игра' } = {}) {
     dispose();
     return new Promise((resolve, reject) => {
       rejectDialog = reject;
@@ -236,7 +237,8 @@ export function createMultiplayer({
       const quick = button('Найти соперника', () => start('quick', roomOptions()));
       quick.style.background = '#f6cb78';
       quick.style.color = '#15241f';
-      const bot = button('Играть с компьютером', () => start('bot', choice()));
+      const useLocal = localBot && new URLSearchParams(location.search).get('arena') !== 'server';
+      const bot = button('Играть с компьютером', () => start(useLocal ? 'local' : 'bot', choice()));
       const create = button('Создать комнату', () => start('create', roomOptions()));
       const input = control(add('input', ''));
       input.placeholder = 'Код комнаты';
@@ -294,12 +296,15 @@ export function createMultiplayer({
         mode(true);
         status.textContent = 'Подключаемся…';
         try {
-          const context = await run(action, fields, (c) => {
+          const attempt = generation;
+          const context = action === 'local' ? await localBot(fields) : await run(action, fields, (c) => {
             status.textContent = (maxSeats > 2 ? 'Ждём игроков.' : 'Ждём соперника.') + ' Код комнаты — ' + c;
             share.hidden = false;
             invite.hidden = !canInvite;
           });
-          if (dialog === d) {
+          if (dialog === d && (action !== 'local' || generation === attempt)) {
+            previousLocal = action === 'local' ? fields : undefined;
+            if (previousLocal) persist(undefined);
             close();
             resolve(context);
           }
@@ -307,7 +312,7 @@ export function createMultiplayer({
           if (dialog !== d || error.name === 'AbortError') return;
           mode(false);
           status.textContent =
-            'Не удалось подключиться. Проверьте код или повторите поиск.';
+            action === 'local' ? 'Не удалось загрузить правила на устройство. Обновите страницу.' : 'Не удалось подключиться. Проверьте код или повторите поиск.';
         }
       }
       d.oncancel = (e) => {
@@ -317,15 +322,17 @@ export function createMultiplayer({
       mode(false);
       document.body.append(d);
       d.showModal();
-      if (rematch && room) void start('rematch', room);
+      if (rematch && previousLocal && useLocal) void start('local', previousLocal);
+      else if (rematch && room) void start('rematch', room);
       else if (code && room?.code === code.toUpperCase())
         void start(room.watch ? 'watch' : 'poll', room.watch ? { code } : room);
       else if (code) void start('join', { code });
     });
   }
   return {
-    connectMatch,
+    connectMatch: options => options.context?.local ? options.context.connect(options) : connectMatch(options),
     forgetRoom: () => {
+      previousLocal = undefined;
       ++generation;
       persist(undefined);
     },

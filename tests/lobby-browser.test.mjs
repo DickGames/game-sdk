@@ -60,3 +60,24 @@ test('bundled lobby lets quiz hosts select seats and keeps duels simple', async 
     await browser.close();
   }
 });
+
+test('local rematch preserves side and never requests a server room', async () => {
+  const bundle = await build({entryPoints:['sdk/multiplayer.js'],bundle:true,write:false,globalName:'sdk'});
+  const browser = await chromium.launch({channel:'chrome'});
+  try {
+    const page = await browser.newPage();
+    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    await page.evaluate(()=>{
+      window.calls=[];
+      const mp=sdk.createMultiplayer({game:'test',bots:true,firstSeatLabels:['X','O'],request:()=>{throw Error('unexpected network')}});
+      const localBot=async fields=>{calls.push(fields);return {local:true,connect:()=>42}};
+      window.run=mp.openLobby({localBot}).then(c=>{
+        if(mp.connectMatch({context:c})!==42)throw Error('wrong transport');
+        return mp.openLobby({localBot,rematch:true});
+      });
+    });
+    await page.getByLabel('Ваша сторона').selectOption('1');
+    await page.getByText('Играть с компьютером').click();
+    assert.deepEqual(await page.evaluate(async()=>{await run;return calls}),[{firstSeat:1},{firstSeat:1}]);
+  } finally {await browser.close();}
+});

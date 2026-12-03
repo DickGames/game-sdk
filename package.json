@@ -11,7 +11,7 @@
     "check": "tsc -p sdk && npm test"
   },
   "dependencies": {
-    "@dickgames/arena-client": "https://codeload.github.com/DickGames/arena/tar.gz/ea8e335367777e167b3d0f8835a91627be0862c6",
+    "@dickgames/arena-client": "https://codeload.github.com/DickGames/arena/tar.gz/9c49cb20b2b0537a6a57677409bbef18864c82d9",
     "@playgama/bridge": "2.4.4",
     "esbuild": "0.28.2",
     "fflate": "0.8.3",
