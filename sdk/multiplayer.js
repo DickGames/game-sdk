@@ -74,6 +74,7 @@ export function createMultiplayer({
   inviteBase,
   social,
   bots = false,
+  spectators = false,
   request,
   pollMs = 900,
   fetchImpl = globalThis.fetch,
@@ -122,7 +123,11 @@ export function createMultiplayer({
         throw Error('Room closed');
       }
       if (!r.code || !r.member) throw Error('Invalid lobby response');
-      persist({ code: r.code, member: r.member });
+      persist({
+        code: r.code,
+        member: r.member,
+        ...(action === 'watch' ? { watch: true } : {}),
+      });
       if (r.status === 'matched' && r.context) return r.context;
       if (r.status !== 'waiting') throw Error('Unexpected lobby status');
       onWait?.(r.code);
@@ -155,7 +160,7 @@ export function createMultiplayer({
     ++generation;
     const old = room;
     persist(undefined);
-    if (old) await post('cancel', old);
+    if (old && !old.watch) await post('cancel', old);
   }
   function dispose() {
     ++generation;
@@ -213,7 +218,14 @@ export function createMultiplayer({
       input.onkeydown = (e) => {
         if (e.key === 'Enter') join.click();
       };
-      const resume = button('Продолжить партию', () => start('poll', room));
+      const watch = button('Смотреть по коду', () => {
+        if (input.value.trim())
+          return start('watch', { code: input.value.trim() });
+        input.focus();
+      });
+      const resume = button('Продолжить партию', () =>
+        room.watch ? start('watch', { code: room.code }) : start('poll', room),
+      );
       const share = button('Поделиться ссылкой', shareInvite);
       const invite = button('Пригласить друга', () =>
         social.inviteFriend({ url: inviteURL(), code: room.code }),
@@ -237,6 +249,7 @@ export function createMultiplayer({
       function mode(waiting) {
         for (const el of [quick, create, input, join]) el.hidden = waiting;
         bot.hidden = waiting || !bots;
+        watch.hidden = waiting || !spectators;
         resume.hidden = waiting || !room;
         back.hidden = !waiting;
         share.hidden = true;
@@ -270,12 +283,18 @@ export function createMultiplayer({
       document.body.append(d);
       d.showModal();
       if (rematch && room) void start('rematch', room);
-      else if (code && room?.code === code.toUpperCase()) void start('poll', room);
+      else if (code && room?.code === code.toUpperCase())
+        void start(room.watch ? 'watch' : 'poll', room.watch ? { code } : room);
       else if (code) void start('join', { code });
     });
   }
   return {
     connectMatch,
+    forgetRoom: () => {
+      ++generation;
+      persist(undefined);
+    },
+    watch: (code) => run('watch', { code }),
     playBot: () => run('bot'),
     openLobby,
     inviteURL,
@@ -288,7 +307,9 @@ export function createMultiplayer({
     rematch: (onWait) => run('rematch', room, onWait),
     refreshContext: async () => {
       if (!room) throw Error('No room');
-      const r = await post('poll', room);
+      const r = room.watch
+        ? await post('watch', { code: room.code })
+        : await post('poll', room);
       if (!r.context) throw Error('Match unavailable');
       return r.context;
     },

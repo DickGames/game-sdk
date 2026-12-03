@@ -6,6 +6,7 @@ export function createSocial(options?: {
 export function createMultiplayer(options: {
   game: string;
   bots?: boolean;
+  spectators?: boolean;
   origin?: string;
   inviteBase?: string;
   social?: DGSocial;

@@ -2,19 +2,26 @@ type DGScore = Record<string, number>;
 interface DGMatchContext {
   matchId: string;
   role: number;
+  spectator?: boolean;
   ticket: string;
   wsUrl: string;
 }
 interface DGMultiplayer {
+  forgetRoom(): void;
+  watch(code: string): Promise<DGMatchContext>;
   playBot(): Promise<DGMatchContext>;
   connectMatch<T = unknown>(options: {
     context?: DGMatchContext;
     refreshContext?: () => Promise<DGMatchContext>;
     onContext?: (context: DGMatchContext) => void;
     onState: (view: T, message: unknown) => void;
+    onReaction?: (event: { seat: number; emoji: string }) => void;
+    onSignal?: (event: { seat: number; signal: string }) => void;
     onStatus?: (status: string) => void;
     onFinished?: (result: unknown, message?: unknown) => void;
   }): {
+    react(emoji: string, teamOnly?: boolean): boolean;
+    signal(signal: string, teamOnly?: boolean): boolean;
     sendInput(payload: unknown): boolean;
     leave(): void;
     returnToClub(): void;
@@ -51,6 +58,7 @@ interface DGConfig {
   multiplayer?: {
     hosting: string;
     bots?: boolean;
+    spectators?: boolean;
     origin?: string;
     inviteBase?: string;
   };
