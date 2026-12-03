@@ -93,3 +93,23 @@ test('quiz size applies only to matchmaking and new rooms', async () => {
     await assert.rejects(mp.createRoom(undefined, count), RangeError);
   assert.equal(seen.length, 6);
 });
+test('duel preference is optional and applies only to new matches', async () => {
+  const seen = [];
+  const { multiplayer } = runtimeConfig({
+    slug: 'tic-tac-toe', multiplayer: { firstSeatLabels: ['Х', 'О'] },
+  }, 'portal');
+  const mp = createMultiplayer({
+    game: 'tic-tac-toe', ...multiplayer,
+    request: async body => {
+      seen.push(body);
+      return { status: 'matched', code: 'ROOM', member: 'member', context };
+    },
+  });
+  await mp.createRoom(undefined, 2, 0);
+  await mp.findMatch(undefined, 2, 1);
+  await mp.playBot(1);
+  await mp.playBot();
+  await mp.join('ROOM');
+  await assert.rejects(mp.playBot(2), RangeError);
+  assert.deepEqual(seen.map(x => x.firstSeat), [0, 1, 1, undefined, undefined]);
+});

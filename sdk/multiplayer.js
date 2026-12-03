@@ -74,6 +74,7 @@ export function createMultiplayer({
   inviteBase,
   social,
   maxSeats = 2,
+  firstSeatLabels,
   bots = false,
   spectators = false,
   request,
@@ -82,6 +83,16 @@ export function createMultiplayer({
 }) {
   if (!Number.isInteger(maxSeats) || maxSeats < 2 || maxSeats > 8)
     throw new RangeError('maxSeats must be an integer from 2 to 8');
+  if (firstSeatLabels != null && (!Array.isArray(firstSeatLabels) ||
+      firstSeatLabels.length !== 2 || maxSeats !== 2 ||
+      firstSeatLabels.some(label => typeof label !== 'string' || !label.trim())))
+    throw new RangeError('firstSeatLabels requires two labels for a duel');
+  function preference(firstSeat) {
+    if (firstSeat == null) return {};
+    if (!firstSeatLabels || (firstSeat !== 0 && firstSeat !== 1))
+      throw new RangeError('Invalid first seat');
+    return { firstSeat };
+  }
   function size(seats = 2) {
     if (!Number.isInteger(seats) || seats < 2 || seats > maxSeats)
       throw new RangeError('Invalid room size');
@@ -214,11 +225,19 @@ export function createMultiplayer({
       for (let count = 2; count <= maxSeats; count++)
         seats.add(new Option(String(count), String(count)));
       label.append(seats);
-      const quick = button('Найти соперника', () => start('quick', size(Number(seats.value))));
+      const sideLabel = add('label', 'Ваша сторона');
+      const side = control(document.createElement('select'));
+      side.setAttribute('aria-label', 'Ваша сторона');
+      side.add(new Option('Любая', ''));
+      firstSeatLabels?.forEach((text, index) => side.add(new Option(text, String(index))));
+      sideLabel.append(side);
+      const choice = () => preference(side.value === '' ? undefined : Number(side.value));
+      const roomOptions = () => ({ ...size(Number(seats.value)), ...choice() });
+      const quick = button('Найти соперника', () => start('quick', roomOptions()));
       quick.style.background = '#f6cb78';
       quick.style.color = '#15241f';
-      const bot = button('Играть с компьютером', () => start('bot'));
-      const create = button('Создать комнату', () => start('create', size(Number(seats.value))));
+      const bot = button('Играть с компьютером', () => start('bot', choice()));
+      const create = button('Создать комнату', () => start('create', roomOptions()));
       const input = control(add('input', ''));
       input.placeholder = 'Код комнаты';
       input.setAttribute('aria-label', 'Код комнаты');
@@ -262,6 +281,7 @@ export function createMultiplayer({
         .catch(() => {});
       function mode(waiting) {
         for (const el of [quick, create, input, join]) el.hidden = waiting;
+        sideLabel.hidden = waiting || !firstSeatLabels;
         label.hidden = waiting || maxSeats === 2;
         bot.hidden = waiting || !bots;
         watch.hidden = waiting || !spectators;
@@ -310,14 +330,16 @@ export function createMultiplayer({
       persist(undefined);
     },
     watch: (code) => run('watch', { code }),
-    playBot: () => run('bot'),
+    playBot: async (firstSeat) => run('bot', preference(firstSeat)),
     openLobby,
     inviteURL,
     shareInvite,
     cancel,
     dispose,
-    findMatch: async (onWait, seats) => run('quick', size(seats), onWait),
-    createRoom: async (onWait, seats) => run('create', size(seats), onWait),
+    findMatch: async (onWait, seats, firstSeat) =>
+      run('quick', { ...size(seats), ...preference(firstSeat) }, onWait),
+    createRoom: async (onWait, seats, firstSeat) =>
+      run('create', { ...size(seats), ...preference(firstSeat) }, onWait),
     join: (code, onWait) => run('join', { code }, onWait),
     rematch: (onWait) => run('rematch', room, onWait),
     refreshContext: async () => {

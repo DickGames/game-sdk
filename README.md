@@ -77,3 +77,5 @@ Set `multiplayer.maxSeats` to an integer from 2 through 8. Above two, the lobby 
 
 The bundled Arena client negotiates WebSocket transport automatically. It offers `arena.protobuf.v1` first and `arena.json.v1` second. Lobby HTTP requests still use JSON. Game code receives the same callbacks and sends ordinary JavaScript payloads in either mode. Native clients can use the matching Arena schema in `sdk/wire/arena.proto`.
 For a legacy JSON-only host, pass `encoding: "json"` to `connectMatch` to skip negotiation.
+
+For duels with distinct sides set `multiplayer.firstSeatLabels` to two labels in seat order, for example `["Х", "О"]`. The lobby defaults to either side. Custom clients can request seat 0 or 1 with `findMatch(onWait, 2, firstSeat)`, `createRoom(onWait, 2, firstSeat)` or `playBot(firstSeat)`. Joining an invitation uses the available seat.

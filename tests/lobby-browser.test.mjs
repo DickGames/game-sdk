@@ -39,6 +39,23 @@ test('bundled lobby lets quiz hosts select seats and keeps duels simple', async 
       assert.equal(body.action,action);
       assert.equal(body.seats,maxSeats > 2 && action !== 'bot' ? 8 : undefined);
     }
+    for (const [label, seat] of [['Создать комнату', '0'], ['Найти соперника', '1'], ['Играть с компьютером', '']]) {
+      await page.evaluate(() => {
+        window.done = sdk.createMultiplayer({
+          game: 'tic-tac-toe', firstSeatLabels: ['Х', 'О'], bots: true,
+          request: async body => {
+            window.body = body;
+            return {status: 'matched', code: 'ROOM', member: 'member', context: {}};
+          },
+        }).openLobby();
+      });
+      const selector = page.getByLabel('Ваша сторона', {exact: true});
+      assert.equal(await selector.inputValue(), '');
+      await selector.selectOption(seat);
+      await page.getByText(label, {exact: true}).click();
+      const body = await page.evaluate(async () => { await window.done; return window.body; });
+      assert.equal(body.firstSeat, seat === '' ? undefined : Number(seat));
+    }
   } finally {
     await browser.close();
   }

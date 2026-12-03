@@ -9,7 +9,7 @@ interface DGMatchContext {
 interface DGMultiplayer {
   forgetRoom(): void;
   watch(code: string): Promise<DGMatchContext>;
-  playBot(): Promise<DGMatchContext>;
+  playBot(firstSeat?: 0 | 1): Promise<DGMatchContext>;
   connectMatch<T = unknown>(options: {
     encoding?: "auto" | "json";
     context?: DGMatchContext;
@@ -33,8 +33,8 @@ interface DGMultiplayer {
     rematch?: boolean;
     title?: string;
   }): Promise<DGMatchContext>;
-  findMatch(wait?: (code: string) => void, seats?: number): Promise<DGMatchContext>;
-  createRoom(wait?: (code: string) => void, seats?: number): Promise<DGMatchContext>;
+  findMatch(wait?: (code: string) => void, seats?: number, firstSeat?: 0 | 1): Promise<DGMatchContext>;
+  createRoom(wait?: (code: string) => void, seats?: number, firstSeat?: 0 | 1): Promise<DGMatchContext>;
   join(code: string, wait?: (code: string) => void): Promise<DGMatchContext>;
   rematch(wait?: (code: string) => void): Promise<DGMatchContext>;
   refreshContext(): Promise<DGMatchContext>;
@@ -59,6 +59,7 @@ interface DGConfig {
   multiplayer?: {
     hosting: string;
     bots?: boolean;
+    firstSeatLabels?: [string, string];
     maxSeats?: number;
     spectators?: boolean;
     origin?: string;
