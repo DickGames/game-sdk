@@ -1,3 +1,4 @@
+import {createSocial,createMultiplayer} from './multiplayer.js';
 import { makeAdapter } from '@dg/adapter';
 import {
   better,
@@ -209,7 +210,10 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('storage', recheckBest);
   visibility();
+  const social=createSocial({parentOrigin:innerPortalFrame?location.origin:undefined});
+  const multiplayer=createMultiplayer({game:config.slug,bots:config.multiplayer?.bots,origin:config.multiplayer?.origin,inviteBase:config.multiplayer?.inviteBase,social});
   const sdk: DickGamesSDK = {
+    social,multiplayer,
     get target() {
       return config.target;
     },
@@ -287,6 +291,7 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
       if (disposed) return;
       sdk.abandon('exit');
       disposed = true;
+      multiplayer.dispose();social.dispose();
       checkAdResume();
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('storage', recheckBest);

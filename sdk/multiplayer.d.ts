@@ -1,0 +1,13 @@
+/// <reference path="./global.d.ts" />
+export function createSocial(options?: {
+  parentOrigin?: string;
+  timeout?: number;
+}): DGSocial;
+export function createMultiplayer(options: {
+  game: string;
+  bots?: boolean;
+  origin?: string;
+  inviteBase?: string;
+  social?: DGSocial;
+  request?: (body: unknown) => Promise<unknown>;
+}): DGMultiplayer;

@@ -1,5 +1,59 @@
 type DGScore = Record<string, number>;
+interface DGMatchContext {
+  matchId: string;
+  role: number;
+  ticket: string;
+  wsUrl: string;
+}
+interface DGMultiplayer {
+  playBot(): Promise<DGMatchContext>;
+  connectMatch<T = unknown>(options: {
+    context?: DGMatchContext;
+    refreshContext?: () => Promise<DGMatchContext>;
+    onContext?: (context: DGMatchContext) => void;
+    onState: (view: T, message: unknown) => void;
+    onStatus?: (status: string) => void;
+    onFinished?: (result: unknown, message?: unknown) => void;
+  }): {
+    sendInput(payload: unknown): boolean;
+    leave(): void;
+    returnToClub(): void;
+    dispose(): void;
+  };
+  openLobby(options?: {
+    code?: string;
+    rematch?: boolean;
+    title?: string;
+  }): Promise<DGMatchContext>;
+  findMatch(wait?: (code: string) => void): Promise<DGMatchContext>;
+  createRoom(wait?: (code: string) => void): Promise<DGMatchContext>;
+  join(code: string, wait?: (code: string) => void): Promise<DGMatchContext>;
+  rematch(wait?: (code: string) => void): Promise<DGMatchContext>;
+  refreshContext(): Promise<DGMatchContext>;
+  inviteURL(): string;
+  shareInvite(): Promise<void>;
+  cancel(): Promise<void>;
+  dispose(): void;
+}
+type DGSocialAdapter = (action: string, payload: unknown) => Promise<unknown>;
+interface DGSocial {
+  registerSocial(adapter: DGSocialAdapter): void;
+  invoke: DGSocialAdapter;
+  capabilities(): Promise<string[]>;
+  inviteFriend(payload: object): Promise<unknown>;
+  openProfile(id: string): Promise<unknown>;
+  addFriend(id: string): Promise<unknown>;
+  openChat(id: string): Promise<unknown>;
+  shareGame(payload: object): Promise<unknown>;
+  dispose(): void;
+}
 interface DGConfig {
+  multiplayer?: {
+    hosting: string;
+    bots?: boolean;
+    origin?: string;
+    inviteBase?: string;
+  };
   slug: string;
   build: string;
   rulesVersion: string;
@@ -13,6 +67,8 @@ interface DGConfig {
   apiOrigin?: string;
 }
 interface DickGamesSDK {
+  readonly multiplayer: DGMultiplayer;
+  readonly social: DGSocial;
   readonly best: DGScore | null;
   readonly target: string;
   ready(): void;

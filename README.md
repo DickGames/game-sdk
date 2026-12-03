@@ -44,3 +44,29 @@ Only portal maintainers need `dg sync portal`. It replaces generated catalog and
 ## Development
 
 Run `npm ci` and `npm run check`. Set `DG_BROWSER_TEST=1` to exercise the templates in installed Chrome. Run `npm pack` to create a local installer. The SDK is MIT licensed. Third-party platform SDKs have their own terms.
+
+## Multiplayer and social actions (development branch)
+
+Set `multiplayer.origin` in game.json to the public Arena endpoint. Set `multiplayer.inviteBase` to the canonical game URL and optionally enable `multiplayer.bots` when the rules implement a bot seat. Override the endpoint at build time with DG_LOBBY_ORIGIN. Each external platform needs network access to the lobby and match socket.
+
+```js
+const sdk = window.DickGames;
+sdk.ready();
+const lobby = sdk.multiplayer;
+const context = await lobby.openLobby({
+  title: 'Duel',
+  code: new URLSearchParams(location.search).get('room')
+});
+const match = lobby.connectMatch({
+  context,
+  refreshContext: lobby.refreshContext,
+  onState: view => render(view),
+  onFinished: result => showResult(result)
+});
+// In the input handler call match.sendInput(command).
+// On an explicit exit call match.leave(). On teardown call match.dispose().
+```
+
+For custom UI use findMatch, createRoom, join, playBot, rematch and cancel. A waiting callback receives the room code. Share inviteURL(), which contains only that code. Applications with their own lobby can supply a request adapter to createMultiplayer from sdk/multiplayer.js. External servers using their own wire protocol can use Game SDK lifecycle events independently. Client scores are informational unless confirmed by the authoritative host.
+
+Use `await sdk.social.capabilities()` before offering actions. Portal frames can request inviteFriend, openProfile, addFriend, openChat and shareGame. Other hosts can register a local action handler via sdk.social.registerSocial. Browser sharing and manual room codes work without platform contacts. Native engine integrations can bridge these calls through their Web export.

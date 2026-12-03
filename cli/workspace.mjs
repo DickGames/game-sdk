@@ -139,6 +139,12 @@ export function runtimeConfig(game, target) {
     target === "portal" ? undefined : (options.leaderboard ?? game.leaderboard);
   return {
     slug: game.slug,
+    ...(game.multiplayer ? {multiplayer:{
+      hosting:game.multiplayer.hosting ?? "hosted",
+      bots:!!game.multiplayer.bots,
+      origin:process.env.DG_LOBBY_ORIGIN ?? options.lobbyOrigin ?? game.multiplayer.origin,
+      inviteBase:options.inviteBase ?? game.multiplayer.inviteBase
+    }} : {}),
     target,
     build: game.build,
     rulesVersion: game.rulesVersion,
