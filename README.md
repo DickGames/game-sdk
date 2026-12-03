@@ -84,3 +84,6 @@ Each Arena release declares its game messages in `multiplayer.wireSchema`. On a 
 
 ### Local practice
 Pass an optional async `localBot({firstSeat})` factory to `multiplayer.openLobby`. Return an Arena local context with a connect method. The lobby keeps the side choice for a new local rematch. Use `startRun(context.local ? 'training' : 'normal')`. A local result is untrusted. Direct `playBot()` remains the hosted API. Open the game with `?arena=server` to exercise the hosted bot through the same lobby. This test switch is not an access control.
+
+### Lobby connection estimate
+Set `multiplayer.latencyProfile` to `realtime`, `timed` or `turn`. The optional lobby indicator samples HEAD /healthz at the configured match origin. A warm-up precedes a rolling median of up to seven samples. Good/fair limits in milliseconds are 80/160, 200/500 and 500/1200 respectively. Repeated spikes or missing samples lower the rating. This is an HTTP travel-time estimate, including request handling. Opaque responses cannot confirm service health. No match is created. Closing the lobby stops probes.

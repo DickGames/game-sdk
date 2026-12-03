@@ -72,6 +72,7 @@ interface DGSocial {
 interface DGConfig {
   multiplayer?: {
     hosting: string;
+    latencyProfile?: 'realtime' | 'timed' | 'turn';
     bots?: boolean;
     firstSeatLabels?: [string, string];
     maxSeats?: number;

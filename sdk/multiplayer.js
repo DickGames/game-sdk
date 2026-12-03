@@ -1,3 +1,4 @@
+import { monitorConnection } from './connection-quality.js';
 import { connectMatch } from '@dickgames/arena-client/match';
 // Portable browser API. A host may replace either adapter independently.
 export function createSocial({ parentOrigin, timeout = 120000 } = {}) {
@@ -75,6 +76,7 @@ export function createMultiplayer({
   social,
   maxSeats = 2,
   firstSeatLabels,
+  latencyProfile,
   bots = false,
   spectators = false,
   request,
@@ -169,7 +171,10 @@ export function createMultiplayer({
     if (navigator.share) return navigator.share({ url });
     await navigator.clipboard.writeText(url);
   }
+  let stopMonitor;
   function close() {
+    stopMonitor?.();
+    stopMonitor = undefined;
     dialog?.close();
     dialog?.remove();
     dialog = undefined;
@@ -203,6 +208,8 @@ export function createMultiplayer({
         return el;
       };
       add('h2', title).style.margin = '0 0 12px';
+      const useLocal = localBot && new URLSearchParams(location.search).get('arena') !== 'server';
+      if (origin && latencyProfile) stopMonitor = monitorConnection(d, origin, latencyProfile, bots && useLocal);
       const status = add('p', 'Выберите соперника или войдите по коду');
       status.setAttribute('role', 'status');
       function control(el) {
@@ -237,7 +244,6 @@ export function createMultiplayer({
       const quick = button('Найти соперника', () => start('quick', roomOptions()));
       quick.style.background = '#f6cb78';
       quick.style.color = '#15241f';
-      const useLocal = localBot && new URLSearchParams(location.search).get('arena') !== 'server';
       const bot = button('Играть с компьютером', () => start(useLocal ? 'local' : 'bot', choice()));
       const create = button('Создать комнату', () => start('create', roomOptions()));
       const input = control(add('input', ''));

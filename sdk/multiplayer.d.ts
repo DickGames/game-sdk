@@ -5,6 +5,7 @@ export function createSocial(options?: {
 }): DGSocial;
 export function createMultiplayer(options: {
   game: string;
+  latencyProfile?: 'realtime' | 'timed' | 'turn';
   bots?: boolean;
   firstSeatLabels?: [string, string];
   maxSeats?: number;

@@ -142,6 +142,7 @@ export function runtimeConfig(game, target) {
     ...(game.multiplayer ? {multiplayer:{
       hosting:game.multiplayer.hosting ?? "hosted",
       bots:!!game.multiplayer.bots,
+      latencyProfile:game.multiplayer.latencyProfile,
       firstSeatLabels:game.multiplayer.firstSeatLabels,
       maxSeats:game.multiplayer.maxSeats ?? 2,
       spectators:!!game.multiplayer.spectators,
