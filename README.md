@@ -79,3 +79,5 @@ The bundled Arena client negotiates WebSocket transport automatically. It offers
 For a legacy JSON-only host, pass `encoding: "json"` to `connectMatch` to skip negotiation.
 
 For duels with distinct sides set `multiplayer.firstSeatLabels` to two labels in seat order, for example `["Х", "О"]`. The lobby defaults to either side. Custom clients can request seat 0 or 1 with `findMatch(onWait, 2, firstSeat)`, `createRoom(onWait, 2, firstSeat)` or `playBot(firstSeat)`. Joining an invitation uses the available seat.
+
+Each Arena release declares its game messages in `multiplayer.wireSchema`. On a binary connection the server sends this schema after authentication. The bundled client uses it for typed Input, View and Result messages. Optional Round fields are merged back into each view and transmitted again when they change. A reconnect receives a fresh schema and baseline. No per-game generated browser file is required. Keep the client payloads and release manifest synchronized, including numeric units. JSON uses the same game fields.

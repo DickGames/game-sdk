@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeFrame, decodeFrame } from '@dickgames/arena-client/match';
+import { WireCodec } from '@dickgames/arena-client/match';
 import { createMultiplayer } from '../sdk/multiplayer.js';
 
 for (const protocol of ['arena.protobuf.v1', 'arena.json.v1']) {
@@ -8,6 +8,7 @@ for (const protocol of ['arena.protobuf.v1', 'arena.json.v1']) {
     const original = globalThis.WebSocket;
     let socket, offered, view;
     const sent = [];
+    const server = new WireCodec();
     const binary = protocol === 'arena.protobuf.v1';
     globalThis.WebSocket = class {
       static OPEN = 1;
@@ -19,7 +20,7 @@ for (const protocol of ['arena.protobuf.v1', 'arena.json.v1']) {
       }
       send(data) {
         assert.equal(typeof data === 'string', !binary);
-        sent.push(binary ? decodeFrame(data) : JSON.parse(data));
+        sent.push(binary ? server.decode(data) : JSON.parse(data));
       }
       close() {}
     };
@@ -34,8 +35,24 @@ for (const protocol of ['arena.protobuf.v1', 'arena.json.v1']) {
       assert.deepEqual(offered.slice(0,2), ['arena.protobuf.v1','arena.json.v1']);
       socket.onopen();
       assert.equal(sent[0].type,'auth');
-      const state = {type:'state',matchId:'m',ack:0,view:{round:2}};
-      await socket.onmessage({data:binary ? encodeFrame(state).slice().buffer : JSON.stringify(state)});
+      const deliver = async frame => {
+        const data = binary ? server.encode(frame).slice().buffer : JSON.stringify(frame);
+        await socket.onmessage({data});
+        return data.byteLength;
+      };
+      if (binary) await deliver({
+        type:'schema', matchId:'m', release:'test',
+        wireSchema:{
+          Input:{answer:[1,'uint32']}, View:{time:[1,'uint32']},
+          Round:{round:[1,'uint32']}, Result:{score:[1,'uint32[]']},
+        },
+      });
+      const state = {type:'state',matchId:'m',ack:0,view:{round:2,time:30}};
+      const full = await deliver(state);
+      assert.equal(view.round,2);
+      const delta = await deliver({...state,view:{round:2,time:29}});
+      if (binary) assert.ok(delta < full);
+      assert.equal(view.time,29);
       assert.equal(view.round,2);
       assert.equal(match.sendInput({answer:3}),true);
       assert.equal(sent.at(-1).payload.answer,3);

@@ -1,6 +1,7 @@
 type DGScore = Record<string, number>;
 interface DGMatchContext {
   matchId: string;
+  release?: string;
   role: number;
   spectator?: boolean;
   ticket: string;
