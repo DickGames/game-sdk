@@ -8,7 +8,7 @@
   "scripts": {
     "dg": "node cli/dg.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "tsc -p sdk && npm test"
+    "check": "node tools/sync-engine.mjs && tsc -p sdk && npm test"
   },
   "dependencies": {
     "@dickgames/multiplayer-sdk": "https://codeload.github.com/DickGames/multiplayer-sdk/tar.gz/c2354e68c1480bedce267d0134b06d96fab5a86f",

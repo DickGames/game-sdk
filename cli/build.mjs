@@ -69,10 +69,12 @@ export function clearSDKCache() {
 async function sdkFile(target, native = false) {
   const key = target + ":" + native;
   if (!sdkBundles.has(key)) {
+    const license = await readFile(resolve(platform, "sdk/engine/LICENSE"), "utf8");
     sdkBundles.set(
       key,
       bundle({
         ...browser,
+        banner: { js: "/*! DickGames Engine adaptive profiles\n" + license + "*/" },
         entryPoints: [
           resolve(platform, "sdk", native ? "create.ts" : "bootstrap.ts"),
         ],

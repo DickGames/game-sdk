@@ -1,3 +1,4 @@
+import { createAdaptiveProfile } from './engine/adaptive-profile.mjs';
 import {createSocial,createMultiplayer} from './multiplayer.js';
 import { makeAdapter } from '@dg/adapter';
 import {
@@ -212,7 +213,16 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
   visibility();
   const social=createSocial({parentOrigin:innerPortalFrame?location.origin:undefined});
   const multiplayer=createMultiplayer({game:config.slug,latencyProfile:config.multiplayer?.latencyProfile,firstSeatLabels:config.multiplayer?.firstSeatLabels,maxSeats:config.multiplayer?.maxSeats,spectators:config.multiplayer?.spectators,bots:config.multiplayer?.bots,origin:config.multiplayer?.origin,inviteBase:config.multiplayer?.inviteBase,social});
+  // DOM-only games never allocate a graphics controller or attach its listener.
+  let graphics: ReturnType<typeof createAdaptiveProfile> | undefined;
   const sdk: DickGamesSDK = {
+    get graphics() {
+      if (!graphics) {
+        graphics = createAdaptiveProfile({storageKey: 'dg.graphics.' + config.slug + '.v1'});
+        if (disposed) graphics.dispose();
+      }
+      return graphics;
+    },
     social,multiplayer,
     get target() {
       return config.target;
@@ -291,6 +301,7 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
       if (disposed) return;
       sdk.abandon('exit');
       disposed = true;
+      graphics?.dispose();
       multiplayer.dispose();social.dispose();
       checkAdResume();
       document.removeEventListener('visibilitychange', visibility);

@@ -96,3 +96,37 @@ state fields are processedAck and optional ack. Local practice has no saved
 cursor. Keep the same connection object during reconnect so Arena can replay
 outstanding inputs. Handle sendInput returning false. Only the terminal
 result is authoritative for awards. See the [Arena wire contract](https://github.com/DickGames/multiplayer-sdk/blob/main/docs/wire.md).
+
+## Adaptive rendering
+
+Every game can use the lazy `sdk.graphics` controller from DickGames Engine.
+Feed it one timestamp per rendered frame. Resize the backing surface on viewport
+or tier changes, keeping simulation, input and CSS dimensions in logical units.
+
+```js
+const graphics = sdk.graphics
+function resize() {
+  const [w, h] = graphics.dimensions(canvas.clientWidth, canvas.clientHeight)
+  canvas.width = w
+  canvas.height = h
+}
+let tier = graphics.tier
+function draw(now) {
+  graphics.frame(now)
+  if (tier !== graphics.tier) {
+    tier = graphics.tier
+    resize()
+  }
+  // Render using the current logical viewport.
+}
+```
+
+Call resize once at startup. Use `graphics.pause()` when suspending your render
+loop and `graphics.setMode('auto' | 'low' | 'normal' | 'high')` for overrides.
+The SDK owns disposal. DOM-only games can skip graphics entirely. No extra frame
+loop runs. Learned quality is scoped to the game slug and device class.
+
+Edit the controller in DickGames/engine. Maintainers import the exact module and
+MIT license with `node tools/sync-engine.mjs ../engine FULL_COMMIT`. Run the same
+command without the commit to compare the snapshot against the checkout.
+`npm run check` verifies its checksums offline.

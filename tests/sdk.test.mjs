@@ -233,3 +233,29 @@ test('a pending cloud read preserves a better cloud record and prevents a lower 
   assert.deepEqual(ranks, [6]);
   sdk.dispose();
 });
+
+test('graphics is lazy, scoped to the game and disposed with its SDK', async () => {
+  browser();
+  globalThis.fixtureAdapter = { async init() {}, event() {}, load: async () => null };
+  const keys = [];
+  globalThis.localStorage = {getItem(key) { keys.push(key); return null; },setItem() {}};
+  globalThis.location = new URL('https://example.test/?profile=mobile');
+  const {createSDK} = await compiled('create.ts', true);
+  const sdk = createSDK(config);
+  const key = 'dg.graphics.plane.v1.mobile';
+  assert(!keys.includes(key));
+  const profile = sdk.graphics;
+  assert.equal(profile,sdk.graphics);
+  assert(keys.includes(key));
+  assert.equal(profile.mode,'auto');
+  profile.setMode('high');
+  const full = profile.dimensions(390,844,3);
+  profile.setMode('low');
+  assert(profile.dimensions(390,844,3)[0] < full[0]);
+  assert.equal(profile.frame(0),null);
+  assert.equal(profile.frame(600).tier,0);
+  profile.pause();
+  assert.equal(profile.frame(1300),null);
+  sdk.dispose();
+  assert.equal(profile.frame(1900),null);
+});

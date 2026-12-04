@@ -95,7 +95,28 @@ interface DGConfig {
   leaderboardEncryptionKey?: string;
   apiOrigin?: string;
 }
+type DGQualityMode = 'auto' | 'low' | 'normal' | 'high';
+interface DGGraphics {
+  readonly tier: number;
+  readonly initial: number;
+  readonly mode: DGQualityMode;
+  readonly mobile: boolean;
+  readonly compact: boolean;
+  readonly forceWebGL: boolean;
+  readonly scale: number;
+  dimensions(width: number, height: number, dpr?: number, options?: {maxDpr?: number}): [number, number];
+  frame(now: number, options?: {loading?: boolean; moving?: boolean}): {
+    tier: number;
+    avg: number;
+    p95: number;
+    recentP95: number;
+    changed: boolean;
+  } | null;
+  setMode(mode: DGQualityMode): boolean;
+  pause(): void;
+}
 interface DickGamesSDK {
+  readonly graphics: DGGraphics;
   readonly multiplayer: DGMultiplayer;
   readonly social: DGSocial;
   readonly best: DGScore | null;
