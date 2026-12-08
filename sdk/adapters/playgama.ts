@@ -5,8 +5,11 @@ export function makeAdapter(config: DGConfig): Adapter {
     key = recordKey(config);
   let initialized = false,
     hooks: Hooks;
-  const onPause = (v: boolean) => hooks.pause(v),
-    onAudio = (v: boolean) => hooks.mute(!v);
+  const onPause = (v: boolean) => { console.info('[Playgama pause]', v); hooks.pause(v); },
+    onAudio = (v: boolean) => {
+      console.info('[Playgama audio]', v);
+      hooks.mute(!v);
+    };
   return {
     async init(callbacks) {
       hooks = callbacks;
@@ -60,6 +63,7 @@ export function makeAdapter(config: DGConfig): Adapter {
           score: v.score,
         }));
     },
+    creditBeforeResume: true,
     canReward: () =>
       initialized &&
       config.enableAds !== false &&
@@ -75,11 +79,12 @@ export function makeAdapter(config: DGConfig): Adapter {
       let listener: (v: string) => void;
       return callbackAd(
         (done) => {
-          let granted = false;
           listener = (state) => {
-            if (state === 'rewarded') granted = true;
-            if (state === 'closed') done(granted);
-            if (state === 'failed') done(false);
+            console.info('[Playgama ad]', event, state);
+            // The platform owns pause and mute until the overlay closes.
+            // Credit a confirmed reward even if close or resume arrives late.
+            if (reward && state === 'rewarded') done(true);
+            if (state === 'closed' || state === 'failed') done(false);
           };
           ads.on(event, listener);
           if (reward) ads.showRewarded();

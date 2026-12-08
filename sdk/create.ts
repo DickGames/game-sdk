@@ -175,7 +175,8 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
     try {
       const granted = await adapter.ad(reward);
       // Some hosts close the ad before restoring gameplay or tab visibility.
-      if (!disposed && (platformPaused || document.hidden))
+      const creditNow = reward && granted && adapter.creditBeforeResume;
+      if (!creditNow && !disposed && (platformPaused || document.hidden))
         await new Promise<void>((resolve) => {
           resumeAfterAd = resolve;
         });

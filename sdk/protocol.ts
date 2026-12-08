@@ -35,6 +35,8 @@ export interface Adapter {
   leaders?(): Promise<{ name: string; score: number }[] | null>;
   rank?(score: number): Promise<void>;
   canReward?(): boolean;
+  /** A verified reward may arrive while the platform still controls pause and audio. */
+  creditBeforeResume?: boolean;
   ad?(reward: boolean): Promise<boolean>;
   dispose?(): void;
 }

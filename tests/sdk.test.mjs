@@ -259,3 +259,44 @@ test('graphics is lazy, scoped to the game and disposed with its SDK', async () 
   sdk.dispose();
   assert.equal(profile.frame(1900),null);
 });
+
+test('Playgama credits once on confirmation even while paused, never on cancellation', async () => {
+  browser();
+  const listeners = new Map();
+  const bus = {
+    on: (name, fn) => listeners.set(name, fn),
+    off: (name) => listeners.delete(name),
+  };
+  window.bridge = {
+    initialize: async () => {},
+    platform: { ...bus, isAudioEnabled: true, sendMessage() {} },
+    advertisement: { ...bus, isRewardedSupported: true, showRewarded() {} },
+    storage: { get: async () => null },
+    analytics: { send() {} },
+  };
+  const cfg = { ...config, target: 'playgama' };
+  const { makeAdapter } = await compiled('adapters/playgama.ts');
+  globalThis.fixtureAdapter = makeAdapter(cfg);
+  const { createSDK } = await compiled('create.ts', true);
+  const sdk = createSDK(cfg);
+  await new Promise(resolve => setImmediate(resolve));
+  const mute = [];
+  sdk.onMute(v => mute.push(v));
+  const result = sdk.rewarded();
+  const signal = listeners.get('rewarded_state_changed');
+  listeners.get('pause_state_changed')(true);
+  listeners.get('audio_state_changed')(false);
+  signal('rewarded');
+  signal('rewarded');
+  assert.equal(await result, true);
+  assert.equal(mute.at(-1), true);
+  listeners.get('pause_state_changed')(false);
+  listeners.get('audio_state_changed')(true);
+  assert.equal(mute.at(-1), false);
+  for (const end of ['closed', 'failed']) {
+    const cancelled = sdk.rewarded();
+    listeners.get('rewarded_state_changed')(end);
+    assert.equal(await cancelled, false);
+  }
+  sdk.dispose();
+});
