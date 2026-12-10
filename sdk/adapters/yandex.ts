@@ -24,6 +24,7 @@ export function makeAdapter(config: DGConfig): Adapter {
         globals.ym?.(config.metricaId, 'reachGoal', e.kind, productFields(e));
     },
     language: () => api?.environment?.i18n?.lang,
+    inputMode: () => api?.deviceInfo?.isMobile?.() || api?.deviceInfo?.isTablet?.() ? 'touch' : 'pointer',
     async loadData(name) { player ||= await api?.getPlayer(); return (await player?.getData([name]))?.[name] ?? null; },
     async saveData(name, value) { player ||= await api?.getPlayer(); await player?.setData({ [name]: value }); },
     async load() {

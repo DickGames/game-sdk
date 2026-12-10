@@ -32,6 +32,7 @@ export function makeAdapter(config: DGConfig): Adapter {
         );
     },
     language: () => bridge.platform.language,
+    inputMode: () => bridge.device.type === 'mobile' || bridge.device.type === 'tablet' ? 'touch' : 'pointer',
     progress: (percent) => { if (initialized) bridge.setGameLoadingProgress(percent); },
     async loadData(name) { return bridge.storage.get(name); },
     async saveData(name, value) { await bridge.storage.set(name, value); },

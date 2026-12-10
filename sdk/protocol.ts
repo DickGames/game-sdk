@@ -34,6 +34,7 @@ export interface Adapter {
   loadData?(key: string): Promise<unknown>;
   saveData?(key: string, value: unknown): Promise<void>;
   language?(): string | undefined;
+  inputMode?(): 'touch' | 'pointer' | undefined;
   progress?(percent: number): void;
   canShowLeaders?(): boolean;
   leaders?(): Promise<{ name: string; score: number }[] | null>;

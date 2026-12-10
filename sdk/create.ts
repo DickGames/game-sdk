@@ -225,6 +225,7 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
     canUseKey(key) { return !(config.target === 'playgama' && key === 'Escape'); },
     loadingProgress(percent) { dispatch(() => adapter.progress?.(Math.max(0, Math.min(100, Math.round(percent))))); },
     get language() { return adapter.language?.(); },
+    get inputMode() { return adapter.inputMode?.() ?? (window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'pointer'); },
     async loadData(name, options) {
       await initialization;
       if (initializationError) throw initializationError;

@@ -123,6 +123,7 @@ interface DickGamesSDK {
   readonly target: string;
   readonly initialized: Promise<void>;
   readonly language: string | undefined;
+  readonly inputMode: 'touch' | 'pointer';
   loadingProgress(percent: number): void;
   canUseKey(key: string): boolean;
   loadData(key: string, options?: { legacyKey?: string }): Promise<unknown>;
