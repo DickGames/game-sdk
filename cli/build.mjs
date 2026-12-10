@@ -428,6 +428,7 @@ export async function syncPortal(ws, games) {
       const item = {
         slug,
         title,
+        status: game.status === "draft" ? "draft" : "published",
         genre,
         tag: game.tag ?? genre,
         type: game.type ?? genre,

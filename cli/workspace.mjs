@@ -74,6 +74,9 @@ export async function readGame(folder) {
     if (typeof game[name] !== "string" || !game[name].trim())
       throw new Error(game.slug + ": missing " + name);
   }
+  if (game.status !== undefined && game.status !== "published" && game.status !== "draft")
+    throw new Error(game.slug + ": status must be published or draft");
+  game.status = game.status === "draft" ? "draft" : "published";
   if (!["react", "vite", "static"].includes(game.source?.kind))
     throw new Error(game.slug + ": unknown source.kind");
   const labelPattern = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,95}$/;

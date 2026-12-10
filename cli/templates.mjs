@@ -25,6 +25,7 @@ function manifest(slug, kind) {
   return {
     slug,
     title: slug,
+    status: "draft",
     genre: "Аркады",
     description: "Соберите три огня за одну партию.",
     controls: "Нажмите на огонь мышью, касанием или клавишей пробела.",
