@@ -47,6 +47,8 @@ export function makeAdapter(config: DGConfig): Adapter {
         else sdk.game.gameplayStop();
       }
     },
+    async loadData(name) { const value = await sdk.data.getItem(name); return value == null ? null : JSON.parse(value); },
+    async saveData(name, value) { await sdk.data.setItem(name, JSON.stringify(value)); },
     async load() {
       return initialized
         ? JSON.parse((await sdk.data.getItem(key)) || 'null')

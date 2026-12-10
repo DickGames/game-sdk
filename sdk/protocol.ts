@@ -31,6 +31,10 @@ export interface Adapter {
   whenExitQueued?(): Promise<void>;
   load(): Promise<DGScore | null>;
   save(score: DGScore): Promise<DGScore | void>;
+  loadData?(key: string): Promise<unknown>;
+  saveData?(key: string, value: unknown): Promise<void>;
+  language?(): string | undefined;
+  progress?(percent: number): void;
   canShowLeaders?(): boolean;
   leaders?(): Promise<{ name: string; score: number }[] | null>;
   rank?(score: number): Promise<void>;

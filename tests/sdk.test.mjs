@@ -300,3 +300,58 @@ test('Playgama credits once on confirmation even while paused, never on cancella
   }
   sdk.dispose();
 });
+
+test('game data waits for platform initialization and uses the platform adapter', async () => {
+  browser();
+  let finishInit;
+  const calls = [];
+  globalThis.fixtureAdapter = {
+    init: () => new Promise(resolve => { finishInit = resolve; }),
+    event() {}, active() {}, load: async () => null, save: async () => {},
+    language: () => 'es',
+    loadData: async key => { calls.push(['load', key]); return { coins: 7 }; },
+    saveData: async (key, value) => { calls.push(['save', key, value]); },
+  };
+  const { createSDK } = await compiled('create.ts', true);
+  const sdk = createSDK(config);
+  const loaded = sdk.loadData('profile');
+  await Promise.resolve();
+  assert.deepEqual(calls, []);
+  finishInit();
+  assert.deepEqual(await loaded, { coins: 7 });
+  assert.equal(sdk.language, 'es');
+  await sdk.saveData('profile', { coins: 8 });
+  assert.deepEqual(calls, [['load', 'dg_data_plane_profile'], ['save', 'dg_data_plane_profile', { coins: 8 }]]);
+  sdk.dispose();
+});
+
+test('failed platform initialization does not write game data to a fallback store', async () => {
+  browser();
+  let writes = 0;
+  globalThis.fixtureAdapter = {
+    init: async () => { throw Error('offline'); },
+    event() {}, active() {}, load: async () => null, save: async () => {},
+    saveData: async () => { writes++; },
+  };
+  const { createSDK } = await compiled('create.ts', true);
+  const sdk = createSDK(config);
+  await assert.rejects(sdk.saveData('profile', { coins: 5 }), /offline/);
+  assert.equal(writes, 0);
+  sdk.dispose();
+});
+
+
+test('legacy game data is copied through the platform before it is returned', async () => {
+  browser();
+  const calls = [];
+  globalThis.fixtureAdapter = {
+    init: async () => {}, event() {}, active() {}, load: async () => null, save: async () => {},
+    loadData: async key => { calls.push(['get', key]); return key === 'old-profile' ? {coins: 17} : null; },
+    saveData: async (key, value) => { calls.push(['set', key, value]); },
+  };
+  const {createSDK} = await compiled('create.ts', true);
+  const sdk = createSDK(config);
+  assert.deepEqual(await sdk.loadData('profile', {legacyKey: 'old-profile'}), {coins: 17});
+  assert.deepEqual(calls, [['get', 'dg_data_plane_profile'], ['get', 'old-profile'], ['set', 'dg_data_plane_profile', {coins: 17}]]);
+  sdk.dispose();
+});

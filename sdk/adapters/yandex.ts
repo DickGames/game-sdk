@@ -23,6 +23,9 @@ export function makeAdapter(config: DGConfig): Adapter {
       if (config.metricaId)
         globals.ym?.(config.metricaId, 'reachGoal', e.kind, productFields(e));
     },
+    language: () => api?.environment?.i18n?.lang,
+    async loadData(name) { player ||= await api?.getPlayer(); return (await player?.getData([name]))?.[name] ?? null; },
+    async saveData(name, value) { player ||= await api?.getPlayer(); await player?.setData({ [name]: value }); },
     async load() {
       player ||= await api?.getPlayer();
       return (await player?.getData([key]))?.[key] || null;

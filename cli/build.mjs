@@ -263,7 +263,7 @@ async function pack(game, base, dest, target) {
   if (await exists(sdkDir))
     throw new Error("dg-sdk/ is reserved for the platform adapter");
   await mkdir(sdkDir);
-  const boot = ['<script src="./dg-sdk/config.js"></script>'];
+  const boot = [];
   if (target === "yandex") boot.push('<script src="/sdk.js"></script>');
   if (target === "crazygames")
     boot.push(
@@ -293,6 +293,7 @@ async function pack(game, base, dest, target) {
     );
     boot.push('<script src="./dg-sdk/playgama-bridge.js"></script>');
   }
+  boot.push('<script src="./dg-sdk/config.js"></script>');
   boot.push('<script src="./dg-sdk/runtime.js"></script>');
   let configScript = "window.DG_CONFIG = " + JSON.stringify(config) + ";\n";
   if (
@@ -314,7 +315,7 @@ async function pack(game, base, dest, target) {
   const tags = boot.join("\n");
   const withHead = /<head(?:\s[^>]*)?>/i;
   const withHTML = /<html(?:\s[^>]*)?>/i;
-  const prepared = withHead.test(html)
+  let prepared = withHead.test(html)
     ? html.replace(withHead, (m) => m + "\n" + tags + "\n")
     : withHTML.test(html)
       ? html.replace(withHTML, (m) => m + "<head>" + tags + "</head>")
@@ -322,6 +323,20 @@ async function pack(game, base, dest, target) {
           /^(\s*<!doctype[^>]*>)?/i,
           (m) => m + "<head>" + tags + "</head>",
         );
+  if (target === "playgama") {
+    // Defer Vite's module graph until Bridge has initialized; the platform owns
+    // the loading screen while the document itself stays hidden.
+    const modules = [];
+    prepared = prepared.replace(/<script\s+type="module"([^>]*?)src="([^"]+)"([^>]*)><\/script>/gi,
+      (_tag, _before, src) => { modules.push(src); return ""; });
+    if (modules.length) {
+      const launch = `Promise.all([window.DickGames.initialized, document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, {once:true})) : Promise.resolve()]).then(async () => { document.documentElement.classList.remove('dg-platform-loading'); window.DickGames.loadingProgress(0); ${modules.map(src => `await import(new URL(${JSON.stringify(src)}, document.baseURI).href);`).join(' ')} });`;
+      await writeFile(join(sdkDir, "launch.js"), launch);
+      prepared = prepared.replace(/<html(\s|>)/i, '<html class="dg-platform-loading"$1');
+      prepared = prepared.replace(/<head(?:\s[^>]*)?>/i, m => m + '<style>.dg-platform-loading body{visibility:hidden}</style>');
+      prepared = prepared.replace(/<\/body>/i, '<script type="module" src="./dg-sdk/launch.js"></script></body>');
+    }
+  }
   await writeFile(index, prepared);
 }
 

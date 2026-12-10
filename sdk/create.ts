@@ -23,7 +23,7 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
     '.',
   );
   const launchId = id(),
-    sessionId = session();
+    sessionId = config.target === 'playgama' ? id() : session();
   const pauses = new Set<string>();
   const bestListeners = new Set<(score: DGScore) => void>();
   const pauseListeners = new Set<(value: boolean) => void>();
@@ -52,12 +52,12 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
     best = Object.fromEntries(
       config.score.map(({ field }) => [field, score[field]]),
     );
-    storageSet(key, JSON.stringify(best));
+    if (config.target !== 'playgama') storageSet(key, JSON.stringify(best));
     for (const fn of bestListeners) fn({ ...best });
     return true;
   }
   try {
-    remember(JSON.parse(storageGet(key) || 'null'));
+    if (config.target !== 'playgama') remember(JSON.parse(storageGet(key) || 'null'));
   } catch {}
   let syncing = Promise.resolve();
   let cloudKnown = false;
@@ -216,10 +216,41 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
   const multiplayer=createMultiplayer({game:config.slug,latencyProfile:config.multiplayer?.latencyProfile,firstSeatLabels:config.multiplayer?.firstSeatLabels,maxSeats:config.multiplayer?.maxSeats,spectators:config.multiplayer?.spectators,bots:config.multiplayer?.bots,origin:config.multiplayer?.origin,inviteBase:config.multiplayer?.inviteBase,social});
   // DOM-only games never allocate a graphics controller or attach its listener.
   let graphics: ReturnType<typeof createAdaptiveProfile> | undefined;
+  let initializationError: unknown;
+  let resolveInitialization!: () => void;
+  const initialization = new Promise<void>((resolve) => { resolveInitialization = resolve; });
+  const dataKey = (name: string) => `dg_data_${config.slug}_${name}`;
   const sdk: DickGamesSDK = {
+    initialized: initialization,
+    canUseKey(key) { return !(config.target === 'playgama' && key === 'Escape'); },
+    loadingProgress(percent) { dispatch(() => adapter.progress?.(Math.max(0, Math.min(100, Math.round(percent))))); },
+    get language() { return adapter.language?.(); },
+    async loadData(name, options) {
+      await initialization;
+      if (initializationError) throw initializationError;
+      const key = dataKey(name);
+      if (adapter.loadData) {
+        const value = await adapter.loadData(key);
+        if (value != null || !options?.legacyKey) return value;
+        const legacy = await adapter.loadData(options.legacyKey);
+        if (legacy != null) {
+          if (!adapter.saveData) throw Error('Platform storage cannot migrate data');
+          await adapter.saveData(key, legacy);
+        }
+        return legacy;
+      }
+      try { return JSON.parse(storageGet(key) || "null"); } catch { return null; }
+    },
+    async saveData(name, value) {
+      await initialization;
+      if (initializationError) throw initializationError;
+      const key = dataKey(name);
+      if (adapter.saveData) return adapter.saveData(key, value);
+      storageSet(key, JSON.stringify(value));
+    },
     get graphics() {
       if (!graphics) {
-        graphics = createAdaptiveProfile({storageKey: 'dg.graphics.' + config.slug + '.v1'});
+        graphics = createAdaptiveProfile({storageKey: config.target === 'playgama' ? '' : 'dg.graphics.' + config.slug + '.v1'});
         if (disposed) graphics.dispose();
       }
       return graphics;
@@ -331,9 +362,10 @@ export function createSDK(config: DGConfig, innerPortalFrame = false): DickGames
         },
       }),
     )
-    .catch(() => {})
+    .catch((error) => { initializationError = error; })
     .then(() => {
       initialized = true;
+      resolveInitialization();
       if (disposed) {
         adapter.dispose?.();
         return;

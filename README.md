@@ -130,3 +130,7 @@ Edit the controller in DickGames/engine. Maintainers import the exact module and
 MIT license with `node tools/sync-engine.mjs ../engine FULL_COMMIT`. Run the same
 command without the commit to compare the snapshot against the checkout.
 `npm run check` verifies its checksums offline.
+
+### Game data and platform startup
+
+Await `sdk.initialized`, then use `sdk.loadData(name)` and `sdk.saveData(name, value)` for game progress and settings. The SDK maps these calls to each host's storage; do not substitute a browser save after a failed host read. Read `sdk.language` after initialization. Report asset progress with `sdk.loadingProgress(percent)` and call `sdk.ready()` when the first interactive frame has appeared. Check `sdk.canUseKey('Escape')` before binding platform-reserved keys.

@@ -121,6 +121,12 @@ interface DickGamesSDK {
   readonly social: DGSocial;
   readonly best: DGScore | null;
   readonly target: string;
+  readonly initialized: Promise<void>;
+  readonly language: string | undefined;
+  loadingProgress(percent: number): void;
+  canUseKey(key: string): boolean;
+  loadData(key: string, options?: { legacyKey?: string }): Promise<unknown>;
+  saveData(key: string, value: unknown): Promise<void>;
   ready(): void;
   startRun(mode?: 'normal' | 'training'): void;
   pause(reason: string): void;

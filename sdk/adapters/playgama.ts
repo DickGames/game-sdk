@@ -31,6 +31,10 @@ export function makeAdapter(config: DGConfig): Adapter {
           playing ? 'gameplay_started' : 'gameplay_stopped',
         );
     },
+    language: () => bridge.platform.language,
+    progress: (percent) => { if (initialized) bridge.setGameLoadingProgress(percent); },
+    async loadData(name) { return bridge.storage.get(name); },
+    async saveData(name, value) { await bridge.storage.set(name, value); },
     async load() {
       return initialized ? await bridge.storage.get(key) : null;
     },
